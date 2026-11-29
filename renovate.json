@@ -59,6 +59,11 @@
       "matchManagers": ["npm"],
       "matchPackageNames": ["typescript"],
       "allowedVersions": "<6.1.0"
+    },
+    {
+      "description": "The .NET SDK is held below 11.0.0 because it exists only to run the Velopack CLI (vpk) during packaging, and no released vpk can run on a .NET 11 runtime. vpk ships net8.0/net9.0/net10.0 tool assets (net11.0 was added on velopack/velopack master on 2026-11-23, but 1.2.161 -- the current stable -- predates it), so 'dotnet tool install -g vpk' installs the net10.0 build, whose runtimeconfig asks for Microsoft.NETCore.App 10.0.0 with the default rollForward=Minor; on a machine with only .NET 11 the shim exits 150 with 'You must install or update .NET'. That is the environment actions/setup-dotnet creates: it exports DOTNET_ROOT to its own tool cache, which holds only the version it installed, and DOTNET_ROOT overrides the image's globally installed runtimes -- so the bump breaks release.yml's five targets and the AppImage gate even though the runner images still ship .NET 10. Nothing is gained by moving either: 10 and 11 share the same end-of-support date (2028-11-14) and 10 is the LTS one. Lift this once a released vpk carries net11.0 assets.",
+      "matchPackageNames": ["dotnet-sdk"],
+      "allowedVersions": "<11.0.0"
     }
   ]
 }
