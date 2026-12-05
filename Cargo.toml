@@ -34,7 +34,7 @@ toml = "1.1"
 image = { version = "0.25", default-features = false, features = [
     "default-formats",
 ] }
-notify = { version = "8", default-features = false, features = [
+notify = { version = "9", default-features = false, features = [
     "macos_kqueue",
 ] }
 trash = "5"
