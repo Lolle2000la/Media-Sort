@@ -4154,9 +4154,9 @@ checksum = "7f66e8d5d03f609abc3a39e6f08e4164ebf1447a732906d39eb9b99b7919ef39"
 
 [[package]]
 name = "lru"
-version = "0.19.1"
+version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83be4da409554841af087163ad187608824ad8ca8713d8e124c8e0f704a2f92f"
+checksum = "d4e2a1b977b42ee8b53a2a4adbd1183431c493f1d1960b7ccd893e2f0b9407ba"
 dependencies = [
  "hashbrown 0.17.1",
 ]
@@ -4169,9 +4169,9 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lucide-icons"
-version = "1.77.0"
+version = "1.78.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e9306277cb545b55e87866b0c5f44a692b81431cfbceff3bf1b6fa41b5c46bc3"
+checksum = "bb4db2b0b331de5909e42bbdbeb671a8f5620932308524a71f63d8776d278716"
 
 [[package]]
 name = "lyon"
@@ -4296,7 +4296,7 @@ dependencies = [
  "kamadak-exif",
  "libpulse-binding",
  "libpulse-simple-binding",
- "lru 0.19.1",
+ "lru 0.19.2",
  "media-sort-core",
  "metaflac",
  "mp4ameta",
@@ -4361,7 +4361,7 @@ dependencies = [
  "iced_test",
  "iced_wgpu",
  "image",
- "lru 0.19.1",
+ "lru 0.19.2",
  "lucide-icons",
  "media-sort-backend",
  "media-sort-core",
