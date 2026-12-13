@@ -4169,9 +4169,9 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "lucide-icons"
-version = "1.83.0"
+version = "1.84.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f9c5db996275923c2d4391d2eb38aefccd0a9c6de65912fb31ca39be9b501de4"
+checksum = "d47dc79386d08f61983fc6f0db10ca795d05d081b5ea99f88d9714f79763925f"
 
 [[package]]
 name = "lyon"
@@ -9863,9 +9863,9 @@ dependencies = [
 
 [[package]]
 name = "zune-core"
-version = "0.5.3"
+version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d56377fd46368984a170bc5aac5567e52ca5da874caa60bea39fcbca78fb658b"
+checksum = "c1a65ee146f41cb456b005bc898af3ab1495ded4ee61ac3637103f40ccacac18"
 
 [[package]]
 name = "zune-inflate"
