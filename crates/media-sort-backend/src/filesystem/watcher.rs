@@ -50,10 +50,13 @@ pub fn watch_directory(path: &Path) -> (FileWatcherHandle, mpsc::Receiver<Vec<Fi
 ///
 /// Note the platform backends vary in precision; the classification in
 /// [`classify_event`] documents each case. In particular the macOS backend
-/// (kqueue, pinned via the workspace `macos_kqueue` feature) cannot pair
-/// rename sides and under-reports directory-child changes, so consumers
-/// should treat any event batch as "something changed, re-scan" rather
-/// than trusting it as a complete diff.
+/// (kqueue, pinned via the workspace `macos_kqueue` feature) reports
+/// child create/delete/rename on a non-recursive watch only as
+/// directory-level `Modify(Data)` events (paths = the watched directory,
+/// classified `Modified(dir)`); a rename of a watched entry itself still
+/// emits `Modify(Name(Any))` with the old path. Consumers should
+/// therefore treat any event batch as "something changed, re-scan"
+/// rather than trusting it as a complete diff.
 pub fn watch_directories(
     paths: &[PathBuf],
 ) -> (FileWatcherHandle, mpsc::Receiver<Vec<FileSystemEvent>>) {
@@ -168,7 +171,10 @@ fn classify_event(event: &notify::Event) -> Vec<FileSystemEvent> {
             // separate single-path events (`RenameMode::From` /
             // `RenameMode::To`), and macOS (kqueue, pinned via the
             // workspace `macos_kqueue` feature) emits `RenameMode::Any`
-            // with the old path only. Classify a single-path side by
+            // with the old path only — and only for renames of watched
+            // entries; create/delete/rename of children on a non-recursive
+            // watch arrive as directory-level `Modify(Data)` events, which
+            // classify as `Modified(dir)`. Classify a single-path side by
             // existence: the side that still exists is the destination
             // (`Added`), the vanished side is the source (`Removed`). This
             // keeps renames visible to the GUI on every platform instead

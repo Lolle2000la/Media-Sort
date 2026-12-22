@@ -290,9 +290,9 @@ fn test_watched_directories_includes_current_and_expanded() {
 
 #[test]
 fn test_modified_dir_event_triggers_media_refresh() {
-    // kqueue-style under-reporting: the only file in the folder is
-    // deleted externally, the backend emits a directory-level
-    // `Modified` (no per-child event), and the grid must still rescan
+    // notify 9 macOS kqueue reports child-set changes as a
+    // directory-level `Modified` (no per-child event): the only file in
+    // the folder is deleted externally, and the grid must still rescan
     // and drop the vanished entry.
     let dir = temp_media_dir("mediasort_fs_dir_modified");
     std::fs::write(dir.join("a.jpg"), b"x").unwrap();
