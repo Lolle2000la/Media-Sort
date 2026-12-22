@@ -38,30 +38,31 @@ fn system_fonts() -> &'static Arc<resvg::usvg::fontdb::Database> {
 
 fn bounded_data_resolver() -> resvg::usvg::ImageHrefDataResolverFn<'static> {
     let default = resvg::usvg::ImageHrefResolver::default_data_resolver();
-    Box::new(move |mime, data, opts| {
+    Box::new(move |mime, data, opts, resolvers| {
         if data.len() > MAX_SVG_DATA_URI_BYTES {
             return None;
         }
-        default(mime, data, opts)
+        default(mime, data, opts, resolvers)
     })
 }
 
-fn hardened_options(with_system_fonts: bool) -> resvg::usvg::Options<'static> {
-    let fontdb = if with_system_fonts {
-        Arc::clone(system_fonts())
-    } else {
-        Arc::new(resvg::usvg::fontdb::Database::new())
-    };
-
+fn hardened_options() -> resvg::usvg::Options {
     resvg::usvg::Options {
         resources_dir: None,
-        image_href_resolver: resvg::usvg::ImageHrefResolver {
+        ..resvg::usvg::Options::default()
+    }
+}
+
+fn hardened_resolvers<'a>(
+    font_resolver: &'a resvg::usvg::FontdbResolver,
+) -> resvg::usvg::Resolvers<'a> {
+    resvg::usvg::Resolvers {
+        image_href: resvg::usvg::ImageHrefResolver {
             resolve_data: bounded_data_resolver(),
             // Block all local filesystem and external URI image references.
-            resolve_string: Box::new(|_, _| None),
+            resolve_string: Box::new(|_, _, _| None),
         },
-        fontdb,
-        ..resvg::usvg::Options::default()
+        font: font_resolver,
     }
 }
 
@@ -125,9 +126,17 @@ fn parse_svg_tree(
     text: &str,
     with_system_fonts: bool,
 ) -> Result<resvg::usvg::Tree, image::ImageError> {
-    let opts = hardened_options(with_system_fonts);
+    let opts = hardened_options();
+    // The font resolver must outlive the `Resolvers` and the `Tree::from_str`
+    // call; keep it as a local binding.
+    let font_resolver = if with_system_fonts {
+        resvg::usvg::FontdbResolver::new(move || Arc::clone(system_fonts()))
+    } else {
+        resvg::usvg::FontdbResolver::default()
+    };
+    let resolvers = hardened_resolvers(&font_resolver);
     match catch_unwind(AssertUnwindSafe(|| {
-        resvg::usvg::Tree::from_str(text, &opts)
+        resvg::usvg::Tree::from_str(text, &opts, &resolvers)
     })) {
         Ok(Ok(tree)) => Ok(tree),
         Ok(Err(e)) => Err(svg_decoding_error(format!("SVG parse failed: {e}"))),
