@@ -19,6 +19,9 @@ use media_sort_core::settings::store::SettingsStore;
 #[cfg(feature = "velopack")]
 pub mod updater;
 
+const MIN_WINDOW_WIDTH: f32 = 640.0;
+const MIN_WINDOW_HEIGHT: f32 = 480.0;
+
 fn initialize_panic_hook() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
@@ -172,9 +175,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             settings.window_position.top as f32,
         )),
         size: iced::Size::new(
-            settings.window_position.width as f32,
-            settings.window_position.height as f32,
+            (settings.window_position.width as f32).max(MIN_WINDOW_WIDTH),
+            (settings.window_position.height as f32).max(MIN_WINDOW_HEIGHT),
         ),
+        min_size: Some(iced::Size::new(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)),
         icon,
         #[allow(unused_mut)]
         platform_specific: {
