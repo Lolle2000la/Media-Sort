@@ -154,9 +154,7 @@ pub struct MediaGridState {
     /// Path of the selected entry captured when a refresh starts, so the
     /// selection can be restored by path after the replacement lands.
     pub(crate) refresh_select_path: Option<PathBuf>,
-    /// OS-locale ICU4X collator for natural ordering of [`entries`], shared
-    /// with the folder tree. Fixed for the app lifetime (resolved at startup
-    /// from the OS locale; unaffected by the UI language setting).
+    /// OS-locale respecting collator (not affected by the UI language setting).
     pub(crate) natural_collator: Arc<NaturalCollator>,
 }
 

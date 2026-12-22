@@ -33,9 +33,7 @@ pub struct FolderState {
     pub(crate) tree_refresh_pending: bool,
     pub(crate) visible_folders_cache: Vec<PathBuf>,
     pub scroll: FolderScrollState,
-    /// OS-locale ICU4X collator for natural folder-name ordering, shared with
-    /// the media grid. Fixed for the app lifetime (resolved at startup from
-    /// the OS locale; unaffected by the UI language setting).
+    /// OS-locale respecting collator (not affected by the UI language setting).
     pub(crate) natural_collator: Arc<NaturalCollator>,
 }
 
