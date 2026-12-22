@@ -15,12 +15,12 @@
 //! Directory-level `Modified` events (the OS only telling us "this
 //! directory changed", not which children) trigger the same refreshes.
 //! This matters most on macOS, whose kqueue backend (workspace
-//! `macos_kqueue` feature) under-reports children: it reports only the
-//! first not-yet-known entry per directory-write reap and never reports
-//! deletions of pre-existing files, emitting a directory `Modified`
-//! instead. Treating every batch as "something changed, re-scan" (full
-//! replace-mode rescan, never a partial diff) makes the grid
-//! self-correcting on every backend.
+//! `macos_kqueue` feature) with notify 9 reports child
+//! create/delete/rename only as a directory-level `Modify(Data)` →
+//! `Modified(dir)` (no per-child events or deletions). Treating every
+//! batch as "something changed, re-scan" (full replace-mode rescan,
+//! never a partial diff) makes the grid self-correcting on every
+//! backend.
 //!
 //! Special cases: the current folder itself renamed externally is
 //! followed (the app re-opens the new path) where the backend can pair
@@ -143,9 +143,10 @@ pub fn handle_filesystem_events(
             }
             FileSystemEvent::Modified(path) => {
                 // A directory-level Modified means its child set may have
-                // changed without per-child events (kqueue's
-                // under-reporting, watch errors, NFS). Content-only
-                // modifications of FILES stay deliberately ignored.
+                // changed without per-child events (notify 9 macOS kqueue
+                // reports child changes this way, plus watch errors and
+                // NFS). Content-only modifications of FILES stay
+                // deliberately ignored.
                 if !path.is_dir() {
                     continue;
                 }

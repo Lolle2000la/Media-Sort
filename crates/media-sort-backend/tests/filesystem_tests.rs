@@ -250,6 +250,15 @@ mod watcher_tests {
     use media_sort_backend::filesystem::watcher::{FileSystemEvent, watch_directories};
     use std::time::{Duration, Instant};
 
+    /// Compares two directory paths robustly: the kqueue backend reports
+    /// the watched path verbatim, but on macOS `std::env::temp_dir()`
+    /// yields `/var/...` while the kernel may resolve it under
+    /// `/private/var/...`, so also compare canonicalized forms.
+    #[cfg(target_os = "macos")]
+    fn same_dir(a: &Path, b: &Path) -> bool {
+        a == b || fs::canonicalize(a).ok().as_deref() == fs::canonicalize(b).ok().as_deref()
+    }
+
     /// Polls `rx` until the deadline, returning everything collected.
     /// Polling (not `blocking_recv`) — the latter blocks indefinitely on
     /// an empty channel and would hang the test. Each channel message is a
@@ -278,13 +287,14 @@ mod watcher_tests {
         #[cfg(target_os = "macos")]
         {
             // The macOS backend is kqueue (workspace `macos_kqueue`
-            // feature), which detects new children by scanning the
-            // directory on a NOTE_WRITE and reporting only the FIRST
-            // entry not yet in its watch map — anything else in the same
-            // burst is silently absorbed. The rename below is therefore
-            // the only mutation after the watch starts, making
-            // `renamed.jpg` the only unknown entry the scan can report.
-            // The create path is covered by
+            // feature). With notify 9, a non-recursive kqueue directory
+            // watch reports child create/delete/rename only as
+            // directory-level `Modify(Data)` events (paths = the watched
+            // directory), which classify as `Modified(tmp.path())`; a
+            // rename of the watched entry itself still emits
+            // `Modify(Name(Any))` with the old path. The rename below is
+            // therefore accepted when the watched directory is
+            // signalled. The create path is covered by
             // `test_watch_multiple_directories`, and remove/rename
             // classification by the `classify_event` unit tests.
             let old = tmp.path().join("old.jpg");
@@ -300,6 +310,12 @@ mod watcher_tests {
             while Instant::now() < deadline && !rename_seen {
                 for event in drain_until(&mut rx, Instant::now() + Duration::from_millis(500)) {
                     match &event {
+                        FileSystemEvent::Modified(p) if same_dir(p, tmp.path()) => {
+                            // notify 9 kqueue reports the child rename as a
+                            // directory-level Modify(Data) on the watched
+                            // directory; that signals the change.
+                            rename_seen = true;
+                        }
                         FileSystemEvent::Renamed(from, to)
                             if from.file_name().is_some_and(|n| n == "old.jpg")
                                 && to.file_name().is_some_and(|n| n == "renamed.jpg") =>
@@ -309,9 +325,9 @@ mod watcher_tests {
                         FileSystemEvent::Added(p)
                             if p.file_name().is_some_and(|n| n == "renamed.jpg") =>
                         {
-                            // The kqueue directory scan reports the renamed
-                            // file as a new (unknown) entry; its existence
-                            // classifies it as Added.
+                            // Kept as a harmless fallback: if the backend
+                            // ever pairs rename sides, the destination
+                            // classifies as Added.
                             rename_seen = true;
                         }
                         _ => {}
@@ -321,7 +337,7 @@ mod watcher_tests {
             }
             assert!(
                 rename_seen,
-                "expected a Renamed or Added event for renamed.jpg"
+                "expected a Modified(watched dir), Renamed or Added event for renamed.jpg"
             );
 
             drop(_handle);
@@ -419,15 +435,28 @@ mod watcher_tests {
         let mut seen_b = false;
         while Instant::now() < deadline && !(seen_a && seen_b) {
             for event in drain_until(&mut rx, Instant::now() + Duration::from_millis(500)) {
-                if let FileSystemEvent::Added(p) = event {
-                    seen_a |= p.file_name().is_some_and(|n| n == "in_a.jpg");
-                    seen_b |= p.file_name().is_some_and(|n| n == "in_b.jpg");
+                match event {
+                    // notify 9 kqueue: a write to a child of a watched
+                    // directory arrives as a directory-level Modify(Data),
+                    // i.e. `Modified` on the watched directory itself.
+                    #[cfg(target_os = "macos")]
+                    FileSystemEvent::Modified(p) => {
+                        seen_a |= same_dir(&p, &a);
+                        seen_b |= same_dir(&p, &b);
+                    }
+                    // inotify/ReadDirectoryChangesW report per-child events.
+                    #[cfg(not(target_os = "macos"))]
+                    FileSystemEvent::Added(p) => {
+                        seen_a |= p.file_name().is_some_and(|n| n == "in_a.jpg");
+                        seen_b |= p.file_name().is_some_and(|n| n == "in_b.jpg");
+                    }
+                    _ => {}
                 }
             }
             std::thread::sleep(Duration::from_millis(50));
         }
-        assert!(seen_a, "expected an Added event for in_a.jpg");
-        assert!(seen_b, "expected an Added event for in_b.jpg");
+        assert!(seen_a, "expected an event for a write in directory a");
+        assert!(seen_b, "expected an event for a write in directory b");
 
         drop(_handle);
     }
