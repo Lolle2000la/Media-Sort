@@ -19,6 +19,16 @@ use media_sort_core::settings::store::SettingsStore;
 #[cfg(feature = "velopack")]
 pub mod updater;
 
+/// Minimum window dimensions (issue #844): the window used to be resizable
+/// down to an invisibly tiny box. `min_size` is enforced by winit on every
+/// user-driven resize, and the restore in `main()` clamps the persisted size
+/// up to it, so a corrupt/tiny saved size cannot reproduce the bug either.
+/// 800×600 keeps the layout usable: the folder tree (default 240 px) and the
+/// collapsible metadata panel (default 300 px) leave room for the media grid
+/// at that width.
+const MIN_WINDOW_WIDTH: f32 = 800.0;
+const MIN_WINDOW_HEIGHT: f32 = 600.0;
+
 fn initialize_panic_hook() {
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic_info| {
@@ -172,9 +182,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             settings.window_position.top as f32,
         )),
         size: iced::Size::new(
-            settings.window_position.width as f32,
-            settings.window_position.height as f32,
+            (settings.window_position.width as f32).max(MIN_WINDOW_WIDTH),
+            (settings.window_position.height as f32).max(MIN_WINDOW_HEIGHT),
         ),
+        min_size: Some(iced::Size::new(MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT)),
         icon,
         #[allow(unused_mut)]
         platform_specific: {
