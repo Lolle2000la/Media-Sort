@@ -462,3 +462,60 @@ fn test_file_rename_skips_tree_rebuild() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn test_media_grid_sorts_numeric_suffixes_naturally() {
+    // Issue #845: the media grid must order numeric runs by value
+    // ("Tigers (2)" before "Tigers (10)") — both when the initial
+    // open_folder scan lands (extend mode) and when a watcher-driven
+    // replace-mode refresh swaps the grid.
+    let dir = temp_media_dir("mediasort_grid_natural");
+    // Created in lexicographic order: a plain lexicographic sort would
+    // keep "Tigers (10)" before "Tigers (2)".
+    for name in ["Tigers (1).jpg", "Tigers (10).jpg", "Tigers (2).jpg"] {
+        std::fs::write(dir.join(name), b"x").unwrap();
+    }
+
+    let mut state = AppState::new(SettingsStore::default());
+    state.open_folder(&dir);
+    drain_async_scan(&mut state);
+    let names: Vec<&str> = state
+        .media_grid
+        .entries
+        .iter()
+        .map(|e| e.file_name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        ["Tigers (1).jpg", "Tigers (2).jpg", "Tigers (10).jpg"]
+    );
+
+    // Watcher-driven replace-mode refresh: a new file in the current
+    // folder triggers a full rescan whose result replaces the grid; the
+    // order must stay natural.
+    std::fs::write(dir.join("Tigers (3).jpg"), b"x").unwrap();
+    let _ = update(
+        &mut state,
+        Message::FileSystemChanged(vec![FileSystemEvent::Added(canonical(
+            &dir.join("Tigers (3).jpg"),
+        ))]),
+    );
+    drain_async_scan(&mut state);
+    let names: Vec<&str> = state
+        .media_grid
+        .entries
+        .iter()
+        .map(|e| e.file_name.as_str())
+        .collect();
+    assert_eq!(
+        names,
+        [
+            "Tigers (1).jpg",
+            "Tigers (2).jpg",
+            "Tigers (3).jpg",
+            "Tigers (10).jpg"
+        ]
+    );
+
+    std::fs::remove_dir_all(&dir).ok();
+}

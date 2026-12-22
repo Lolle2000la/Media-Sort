@@ -1,9 +1,11 @@
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc;
 
 use media_sort_core::media_type::MediaType;
 use media_sort_core::models::MediaEntry;
+use media_sort_core::natural_sort::NaturalCollator;
 
 /// Active-session media type filter toggles for the media grid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -123,7 +125,6 @@ pub struct SearchState {
     pub placeholder: String,
 }
 
-#[derive(Default)]
 pub struct MediaGridState {
     pub entries: Vec<MediaEntry>,
     /// Precomputed lowercase `file_name`s mirrored from [`entries`]. MUST be
@@ -153,6 +154,29 @@ pub struct MediaGridState {
     /// Path of the selected entry captured when a refresh starts, so the
     /// selection can be restored by path after the replacement lands.
     pub(crate) refresh_select_path: Option<PathBuf>,
+    /// OS-locale respecting collator (not affected by the UI language setting).
+    pub(crate) natural_collator: Arc<NaturalCollator>,
+}
+
+impl Default for MediaGridState {
+    fn default() -> Self {
+        Self {
+            entries: Vec::new(),
+            lower_names: Vec::new(),
+            selected_index: None,
+            search: SearchState::default(),
+            type_filter: MediaTypeFilter::default(),
+            filter_mode: FilterModeState::default(),
+            scroll: MediaGridScrollState::default(),
+            scan_receiver: None,
+            pending_select_index: None,
+            scan_replace: false,
+            scan_buffer: Vec::new(),
+            pending_refresh: false,
+            refresh_select_path: None,
+            natural_collator: super::shared_natural_collator(),
+        }
+    }
 }
 
 impl fmt::Debug for MediaGridState {
@@ -230,5 +254,46 @@ impl MediaGridState {
             .iter()
             .map(|e| e.file_name.to_lowercase())
             .collect();
+    }
+
+    /// Sort [`entries`](Self::entries) in place with the locale-aware natural
+    /// collator and refresh [`lower_names`](Self::lower_names) to match.
+    pub fn sort_entries(&mut self) {
+        let collator = Arc::clone(&self.natural_collator);
+        self.entries
+            .sort_by(|a, b| collator.compare(&a.file_name, &b.file_name));
+        self.rebuild_lower_names();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sort_entries_uses_natural_order_and_refreshes_lower_names() {
+        let mut grid = MediaGridState {
+            entries: ["Tigers (10).jpg", "Tigers (2).jpg", "Tigers (1).jpg"]
+                .into_iter()
+                .map(|name| MediaEntry {
+                    path: PathBuf::from(name),
+                    media_type: MediaType::Image,
+                    file_name: name.to_string(),
+                    animated: None,
+                })
+                .collect(),
+            ..Default::default()
+        };
+        grid.sort_entries();
+        let names: Vec<&str> = grid.entries.iter().map(|e| e.file_name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Tigers (1).jpg", "Tigers (2).jpg", "Tigers (10).jpg"]
+        );
+        let lowered: Vec<&str> = grid.lower_names.iter().map(String::as_str).collect();
+        assert_eq!(
+            lowered,
+            ["tigers (1).jpg", "tigers (2).jpg", "tigers (10).jpg"]
+        );
     }
 }

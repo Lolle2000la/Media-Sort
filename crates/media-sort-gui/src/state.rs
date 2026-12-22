@@ -28,11 +28,13 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use media_sort_backend::filesystem::scanner::scan_media_entries;
 use media_sort_core::history::History;
 use media_sort_core::models::PinnedFolder;
+use media_sort_core::natural_sort::NaturalCollator;
 use media_sort_core::path_utils::paths_equal;
 use media_sort_core::settings::store::SettingsStore;
 
@@ -47,6 +49,18 @@ use folder::tree;
 pub struct StatusMessage {
     pub text: String,
     pub expires_at: Instant,
+}
+
+/// Process-wide OS-locale ICU4X collator shared by the folder tree and the
+/// media grid.
+///
+/// The OS locale is resolved once on first use and the collator is fixed for
+/// the process lifetime: changing the UI translation language (`l10n`) does
+/// not affect it. [`FolderState`] and [`MediaGridState`] each hold an `Arc`
+/// clone, so their `Default` impls reuse the same collation tables.
+pub(crate) fn shared_natural_collator() -> Arc<NaturalCollator> {
+    static COLLATOR: OnceLock<Arc<NaturalCollator>> = OnceLock::new();
+    Arc::clone(COLLATOR.get_or_init(|| Arc::new(NaturalCollator::from_system_locale())))
 }
 
 #[cfg_attr(feature = "demo", iced_automation::state(crate::message::Message))]
@@ -131,8 +145,12 @@ impl AppState {
         let rename_placeholder = l10n.tr("ui-enter-new-name");
         let create_folder_placeholder = l10n.tr("ui-folder-name-placeholder");
 
+        // One process-wide OS-locale collator; both panels hold an `Arc` clone.
+        let natural_collator = shared_natural_collator();
+
         let folder = FolderState {
             pinned_folders,
+            natural_collator: Arc::clone(&natural_collator),
             ..Default::default()
         };
 
@@ -141,6 +159,7 @@ impl AppState {
                 placeholder: search_placeholder,
                 ..Default::default()
             },
+            natural_collator: Arc::clone(&natural_collator),
             ..Default::default()
         };
         media_grid.type_filter.documents = settings.general.show_documents_by_default;
@@ -421,8 +440,12 @@ impl AppState {
             .current_folder
             .clone()
             .expect("current_folder must be Some since we checked it is not None above");
-        self.folder.folder_tree =
-            tree::build_tree_nodes_data(&root, &self.folder.pinned_folders, &expanded_paths);
+        self.folder.folder_tree = tree::build_tree_nodes_data(
+            &root,
+            &self.folder.pinned_folders,
+            &expanded_paths,
+            &self.folder.natural_collator,
+        );
         self.folder.invalidate_visible_folders_cache();
         self.folder.sync_selected_idx();
     }
@@ -436,8 +459,9 @@ impl AppState {
         let expanded_paths = tree::collect_expanded_paths(&self.folder.folder_tree);
 
         let (tx, rx) = mpsc::channel();
+        let collator = Arc::clone(&self.folder.natural_collator);
         std::thread::spawn(move || {
-            let tree = tree::build_tree_nodes_data(&root, &pinned, &expanded_paths);
+            let tree = tree::build_tree_nodes_data(&root, &pinned, &expanded_paths, &collator);
             let _ = tx.send(tree);
         });
         self.folder.folder_tree_receiver = Some(rx);
@@ -452,6 +476,7 @@ impl AppState {
             idx,
             &mut running_idx,
             current.as_deref(),
+            &self.folder.natural_collator,
         );
         // The click index can be stale (a tree rebuild between render and
         // message delivery); fall back to resolving the path's current flat
@@ -464,6 +489,7 @@ impl AppState {
                 current_idx,
                 &mut running_idx,
                 current.as_deref(),
+                &self.folder.natural_collator,
             );
         }
         self.folder.invalidate_visible_folders_cache();
