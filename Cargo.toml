@@ -39,7 +39,7 @@ notify = { version = "9", default-features = false, features = [
 ] }
 trash = "5"
 winreg = "0.56"
-walkdir = "2"
+walkdir = "3"
 kamadak-exif = "0.6"
 symphonia = { version = "0.6", features = [
     "mp3",
