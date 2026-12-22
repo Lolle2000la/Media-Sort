@@ -55,6 +55,9 @@ pub struct AppState {
     pub settings: SettingsStore,
     pub should_exit: bool,
     pub l10n: media_sort_core::l10n::Localization,
+    /// OS-locale ICU4X collator for natural filename sorting (folder tree
+    /// and media grid). Independent of the UI translation language (`l10n`).
+    pub natural_collator: std::sync::Arc<media_sort_core::natural_sort::NaturalCollator>,
     pub show_credits: bool,
 
     pub folder: FolderState,
@@ -165,6 +168,9 @@ impl AppState {
             settings,
             should_exit: false,
             l10n,
+            natural_collator: std::sync::Arc::new(
+                media_sort_core::natural_sort::NaturalCollator::from_system_locale(),
+            ),
             show_credits: false,
             folder,
             media_grid,
@@ -421,8 +427,12 @@ impl AppState {
             .current_folder
             .clone()
             .expect("current_folder must be Some since we checked it is not None above");
-        self.folder.folder_tree =
-            tree::build_tree_nodes_data(&root, &self.folder.pinned_folders, &expanded_paths);
+        self.folder.folder_tree = tree::build_tree_nodes_data(
+            &root,
+            &self.folder.pinned_folders,
+            &expanded_paths,
+            &self.natural_collator,
+        );
         self.folder.invalidate_visible_folders_cache();
         self.folder.sync_selected_idx();
     }
@@ -436,8 +446,9 @@ impl AppState {
         let expanded_paths = tree::collect_expanded_paths(&self.folder.folder_tree);
 
         let (tx, rx) = mpsc::channel();
+        let collator = std::sync::Arc::clone(&self.natural_collator);
         std::thread::spawn(move || {
-            let tree = tree::build_tree_nodes_data(&root, &pinned, &expanded_paths);
+            let tree = tree::build_tree_nodes_data(&root, &pinned, &expanded_paths, &collator);
             let _ = tx.send(tree);
         });
         self.folder.folder_tree_receiver = Some(rx);
@@ -452,6 +463,7 @@ impl AppState {
             idx,
             &mut running_idx,
             current.as_deref(),
+            &self.natural_collator,
         );
         // The click index can be stale (a tree rebuild between render and
         // message delivery); fall back to resolving the path's current flat
@@ -464,6 +476,7 @@ impl AppState {
                 current_idx,
                 &mut running_idx,
                 current.as_deref(),
+                &self.natural_collator,
             );
         }
         self.folder.invalidate_visible_folders_cache();
@@ -992,7 +1005,7 @@ mod tests {
         state.folder.select_above();
         assert_eq!(state.folder.selected_folder, Some(p_root1.clone()));
 
-        state.folder.expand_selected();
+        state.folder.expand_selected(&state.natural_collator);
         assert!(state.folder.folder_tree[0].is_expanded);
 
         state.folder.select_below();
@@ -1001,10 +1014,10 @@ mod tests {
         state.folder.select_below();
         assert_eq!(state.folder.selected_folder, Some(p_sub2.clone()));
 
-        state.folder.collapse_selected();
+        state.folder.collapse_selected(&state.natural_collator);
         assert_eq!(state.folder.selected_folder, Some(p_root1.clone()));
 
-        state.folder.collapse_selected();
+        state.folder.collapse_selected(&state.natural_collator);
         assert!(!state.folder.folder_tree[0].is_expanded);
         assert_eq!(state.folder.selected_folder, Some(p_root1.clone()));
     }
@@ -1071,7 +1084,7 @@ mod tests {
         state.folder.folder_tree = vec![node_root];
 
         state.folder.set_selected(p_sub.clone(), 1);
-        state.folder.collapse_selected();
+        state.folder.collapse_selected(&state.natural_collator);
         assert_eq!(
             state.folder.selected_folder,
             Some(p_root.clone()),
@@ -1117,7 +1130,7 @@ mod tests {
         state.folder.folder_tree = vec![node_root];
 
         state.folder.set_selected(p_sub.clone(), 2);
-        state.folder.collapse_selected();
+        state.folder.collapse_selected(&state.natural_collator);
         assert_eq!(
             state.folder.selected_folder,
             Some(p_root.clone()),
@@ -1166,7 +1179,7 @@ mod tests {
         state.folder.folder_tree = vec![node_root];
 
         state.folder.set_selected(p_root.clone(), 0);
-        state.folder.expand_selected();
+        state.folder.expand_selected(&state.natural_collator);
         assert_eq!(
             state.folder.selected_folder,
             Some(p_sub1.clone()),

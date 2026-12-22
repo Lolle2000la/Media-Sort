@@ -47,7 +47,7 @@ packaging/           (per-OS release metadata: linux/, macos/, windows/; appimag
 website/             (Astro, Starlight docs template, React components)
 ```
 
-`media-sort-core` must never depend on `media-sort-backend`, `iced-automation`, `iced-mpv`, `mpv-utils` or `media-sort-gui`. `mpv-utils` must never depend on `iced-mpv` or any iced crate — it is the dependency-light entry point for non-GUI consumers (benchmarks, tests).
+`media-sort-core` must never depend on `media-sort-backend`, `iced-automation`, `iced-mpv`, `mpv-utils` or `media-sort-gui`. `mpv-utils` must never depend on `iced-mpv` or any iced crate — it is the dependency-light entry point for non-GUI consumers (benchmarks, tests). `media-sort-core` also carries ICU4X collation (`icu_collator`/`icu_locale_core` with compiled data) + `sys-locale` for locale-aware natural filename sorting (`natural_sort.rs`, used by the GUI folder tree and media grid) — pure Rust, so it still has no system deps.
 
 ## Code style
 

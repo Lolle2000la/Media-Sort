@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use media_sort_core::models::{FolderNode, PinnedFolder};
+use media_sort_core::natural_sort::NaturalCollator;
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct FolderScrollState {
@@ -137,7 +138,7 @@ impl FolderState {
         }
     }
 
-    pub fn expand_selected(&mut self) {
+    pub fn expand_selected(&mut self, collator: &NaturalCollator) {
         let Some(selected) = self.selected_folder.clone() else {
             return;
         };
@@ -166,6 +167,7 @@ impl FolderState {
                     &selected,
                     true,
                     self.current_folder.as_deref(),
+                    collator,
                 );
                 self.invalidate_visible_folders_cache();
             }
@@ -173,7 +175,7 @@ impl FolderState {
         self.sync_selected_idx();
     }
 
-    pub fn collapse_selected(&mut self) {
+    pub fn collapse_selected(&mut self, collator: &NaturalCollator) {
         let Some(selected) = self.selected_folder.clone() else {
             return;
         };
@@ -184,6 +186,7 @@ impl FolderState {
                     &selected,
                     false,
                     self.current_folder.as_deref(),
+                    collator,
                 );
                 self.invalidate_visible_folders_cache();
             } else if let Some(parent) = selected.parent()

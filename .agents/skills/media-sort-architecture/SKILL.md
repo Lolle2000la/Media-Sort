@@ -38,7 +38,7 @@ Note: `app::update()` (`crates/media-sort-gui/src/app.rs`) delegates to the `upd
 | `l10n.rs` | Fluent-backed localization, auto-detects system locale, `tr()` for lookups |
 | `media_type.rs` | `MediaType` enum (`Image`/`Video`/`Audio`/`Document`, with `MediaType::iter()` via `strum::EnumIter`), `DocumentKind` (`Pdf`/`Comic`/`Epub`/`Spreadsheet`/`Office`/`Markdown`/`PlainText`), global `MediaRegistry` (`OnceLock`), extension lists |
 | `models.rs` | `MediaEntry`, `FolderNode` (with `FolderKind` icon classification: `Default`/`Git`/`Symlink`/`Locked`, plus `symlink_target` for display), `PinnedFolder` data types |
-| `natural_sort.rs` | `natural_cmp` human-natural string comparator used for comic/document page ordering |
+| `natural_sort.rs` | `natural_cmp` human-natural string comparator (comic/document page ordering) + `NaturalCollator`: ICU4X-backed locale-aware natural filename sorting for the GUI folder tree and media grid (OS locale via `sys-locale`, independent of UI language) |
 | `path_utils.rs` | Cross-platform path comparison utilities, `is_symlink` (single source of truth for the symlink-refusal policy), `atomic_write` (unique-temp + fsync + rename — used by the settings store), `unique_temp_path` (shared by the settings store and the updater; pid + counter keeps two app instances from racing on a shared temp name) |
 | `settings/` | `SettingsStore` + sub-modules: `advanced`, `general`, `keybindings` (`KeyBindings` + typed `KeyAction` / `KeyActionSection` / `KeyActionSubsection` enums), `metadata_panel`, `pinned_folders`, `window_position` |
 | `build.rs` | Auto-generates `locales_codegen.rs` from `resources/locale/` (see below) |

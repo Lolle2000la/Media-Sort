@@ -26,6 +26,9 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
 fluent = "0.17"
 unic-langid = { version = "0.9", features = ["macros"] }
+icu_collator = "2.4.1"
+icu_locale_core = { version = "2.4", features = ["alloc"] }
+sys-locale = "0.3.2"
 once_cell = "1"
 strum = { version = "0.28", features = ["derive"] }
 dirs = "7"

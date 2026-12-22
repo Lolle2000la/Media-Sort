@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use media_sort_core::models::{FolderNode, PinnedFolder};
+use media_sort_core::natural_sort::NaturalCollator;
 
 use crate::state::folder_inspection::inspect_folder;
 
@@ -22,6 +23,7 @@ pub(crate) fn build_tree_nodes_data(
     root: &Path,
     pinned_folders: &[PinnedFolder],
     expanded_paths: &std::collections::HashSet<PathBuf>,
+    collator: &NaturalCollator,
 ) -> Vec<FolderNode> {
     fn restore_expansion(nodes: &mut [FolderNode], set: &std::collections::HashSet<PathBuf>) {
         for node in nodes {
@@ -37,7 +39,7 @@ pub(crate) fn build_tree_nodes_data(
     let mut children: Vec<_> = build_parent_chain(root)
         .into_iter()
         .rev()
-        .chain(build_children(root, Some(root)))
+        .chain(build_children(root, Some(root), collator))
         .collect();
     restore_expansion(&mut children, expanded_paths);
     let root_inspection = inspect_folder(root);
@@ -62,7 +64,7 @@ pub(crate) fn build_tree_nodes_data(
         let mut pinned_children: Vec<_> = build_parent_chain(&pinned.path)
             .into_iter()
             .rev()
-            .chain(build_children(&pinned.path, Some(root)))
+            .chain(build_children(&pinned.path, Some(root), collator))
             .collect();
         restore_expansion(&mut pinned_children, expanded_paths);
         let pinned_inspection = inspect_folder(&pinned.path);
@@ -81,7 +83,7 @@ pub(crate) fn build_tree_nodes_data(
     // Restored-expanded chain nodes were built with only their nested
     // breadcrumb chain; populate their real children so a restored tree
     // shows the same content as a manually expanded one.
-    rebuild_expanded_children(&mut tree, Some(root));
+    rebuild_expanded_children(&mut tree, Some(root), collator);
 
     tree
 }
@@ -105,7 +107,11 @@ pub(crate) fn first_visible_child(nodes: &[FolderNode], path: &Path) -> Option<P
     None
 }
 
-fn build_children(parent: &Path, current: Option<&Path>) -> Vec<FolderNode> {
+fn build_children(
+    parent: &Path,
+    current: Option<&Path>,
+    collator: &NaturalCollator,
+) -> Vec<FolderNode> {
     let Ok(entries) = std::fs::read_dir(parent) else {
         return Vec::new();
     };
@@ -153,7 +159,7 @@ fn build_children(parent: &Path, current: Option<&Path>) -> Vec<FolderNode> {
         })
         .collect();
 
-    children.sort_by_cached_key(|a| a.name.to_lowercase());
+    children.sort_by(|a, b| collator.compare(&a.name, &b.name));
     children
 }
 
@@ -201,7 +207,11 @@ fn build_parent_chain(current: &Path) -> Vec<FolderNode> {
 /// Rebuilds a node's children from the filesystem: the real subfolder
 /// listing is prepended with the preserved parent-navigation (chain) child
 /// nodes, so a chain node keeps its ancestor breadcrumbs after expanding.
-fn rebuild_node_children(node: &mut FolderNode, current_folder: Option<&Path>) {
+fn rebuild_node_children(
+    node: &mut FolderNode,
+    current_folder: Option<&Path>,
+    collator: &NaturalCollator,
+) {
     let current = if node.is_current {
         Some(node.path.as_path())
     } else {
@@ -214,7 +224,7 @@ fn rebuild_node_children(node: &mut FolderNode, current_folder: Option<&Path>) {
         .filter(|c| c.is_parent_nav)
         .collect();
 
-    let mut new_children = build_children(&node.path, current);
+    let mut new_children = build_children(&node.path, current, collator);
 
     new_children.splice(0..0, parent_nav_nodes);
 
@@ -240,12 +250,16 @@ fn needs_children_rebuild(node: &FolderNode) -> bool {
 /// [`needs_children_rebuild`]). Called after `restore_expansion` in
 /// `build_tree_nodes_data` so restored-expanded chain nodes show their real
 /// children instead of only the nested breadcrumb chain.
-fn rebuild_expanded_children(nodes: &mut [FolderNode], current_folder: Option<&Path>) {
+fn rebuild_expanded_children(
+    nodes: &mut [FolderNode],
+    current_folder: Option<&Path>,
+    collator: &NaturalCollator,
+) {
     for node in nodes.iter_mut() {
         if needs_children_rebuild(node) {
-            rebuild_node_children(node, current_folder);
+            rebuild_node_children(node, current_folder, collator);
         }
-        rebuild_expanded_children(&mut node.children, current_folder);
+        rebuild_expanded_children(&mut node.children, current_folder, collator);
     }
 }
 
@@ -277,6 +291,7 @@ pub(crate) fn toggle_expand_recursive(
     idx: usize,
     running_idx: &mut usize,
     current_folder: Option<&Path>,
+    collator: &NaturalCollator,
 ) -> bool {
     for node in nodes.iter_mut() {
         // Mirror the view's flat-index ordering: dummy nodes (empty path)
@@ -297,11 +312,18 @@ pub(crate) fn toggle_expand_recursive(
                 && (is_dummy_or_empty(&node.children) || node.is_parent_nav)
                 && node.path.is_dir()
             {
-                rebuild_node_children(node, current_folder);
+                rebuild_node_children(node, current_folder, collator);
             }
             return true;
         }
-        if toggle_expand_recursive(&mut node.children, path, idx, running_idx, current_folder) {
+        if toggle_expand_recursive(
+            &mut node.children,
+            path,
+            idx,
+            running_idx,
+            current_folder,
+            collator,
+        ) {
             return true;
         }
     }
@@ -325,6 +347,7 @@ pub(crate) fn set_expand_recursive(
     path: &Path,
     expand: bool,
     current_folder: Option<&Path>,
+    collator: &NaturalCollator,
 ) -> bool {
     for node in nodes.iter_mut() {
         if node.path == path {
@@ -337,12 +360,12 @@ pub(crate) fn set_expand_recursive(
                     && (is_dummy_or_empty(&node.children) || node.is_parent_nav)
                     && node.path.is_dir()
                 {
-                    rebuild_node_children(node, current_folder);
+                    rebuild_node_children(node, current_folder, collator);
                 }
             }
             return true;
         }
-        if set_expand_recursive(&mut node.children, path, expand, current_folder) {
+        if set_expand_recursive(&mut node.children, path, expand, current_folder, collator) {
             return true;
         }
     }
@@ -376,6 +399,14 @@ mod tests {
     #[cfg(unix)]
     use crate::state::AppState;
 
+    /// Collator for the folder-tree ordering tests. The numeric ordering
+    /// these tests assert (`Tigers (1)` < `Tigers (2)` < `Tigers (10)`) is
+    /// locale-independent, so the host locale is fine; numeric ordering is
+    /// forced on regardless of locale.
+    fn test_collator() -> NaturalCollator {
+        NaturalCollator::from_system_locale()
+    }
+
     #[test]
     fn test_toggle_expand_collapsed_node() {
         let mut root = FolderNode {
@@ -390,7 +421,14 @@ mod tests {
         let child_path = PathBuf::from("/root/sub");
         let found = {
             let idx = flat_index_of(&root.children, &child_path).unwrap_or(0);
-            toggle_expand_recursive(&mut root.children, &child_path, idx, &mut 0, None)
+            toggle_expand_recursive(
+                &mut root.children,
+                &child_path,
+                idx,
+                &mut 0,
+                None,
+                &test_collator(),
+            )
         };
         assert!(!found);
         let child = FolderNode {
@@ -405,7 +443,14 @@ mod tests {
         root.children = vec![child];
         let found = {
             let idx = flat_index_of(&root.children, &child_path).unwrap_or(0);
-            toggle_expand_recursive(&mut root.children, &child_path, idx, &mut 0, None)
+            toggle_expand_recursive(
+                &mut root.children,
+                &child_path,
+                idx,
+                &mut 0,
+                None,
+                &test_collator(),
+            )
         };
         assert!(found);
         assert!(root.children[0].is_expanded);
@@ -431,6 +476,7 @@ mod tests {
                 idx,
                 &mut 0,
                 None,
+                &test_collator(),
             )
         };
         assert!(found);
@@ -466,6 +512,7 @@ mod tests {
                 idx,
                 &mut 0,
                 None,
+                &test_collator(),
             )
         };
         assert!(found);
@@ -505,7 +552,7 @@ mod tests {
         let mut tree = vec![nav_node];
         let found = {
             let idx = flat_index_of(&tree, &dir).unwrap_or(0);
-            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub1))
+            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub1), &test_collator())
         };
 
         assert!(found);
@@ -546,7 +593,7 @@ mod tests {
         let mut tree = vec![nav_node];
         let found = {
             let idx = flat_index_of(&tree, &dir).unwrap_or(0);
-            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub1))
+            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub1), &test_collator())
         };
 
         assert!(found);
@@ -585,7 +632,7 @@ mod tests {
         let mut tree = vec![nav_node];
         let found = {
             let idx = flat_index_of(&tree, &dir).unwrap_or(0);
-            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub1))
+            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub1), &test_collator())
         };
 
         assert!(found);
@@ -610,7 +657,7 @@ mod tests {
         std::fs::write(dir.join("file.txt"), b"data").unwrap();
         std::fs::write(dir.join("another.jpg"), b"image").unwrap();
 
-        let children = build_children(&dir, None);
+        let children = build_children(&dir, None, &test_collator());
         assert_eq!(children.len(), 1);
         assert_eq!(children[0].name, "subdir");
 
@@ -618,9 +665,29 @@ mod tests {
     }
 
     #[test]
+    fn test_build_children_sorts_numeric_suffixes_naturally() {
+        // Issue #845 at the GUI folder-tree level: numeric runs inside a
+        // shared prefix must sort by value ("Tigers (2)" before "Tigers
+        // (10)"), not lexicographically.
+        let dir = std::env::temp_dir().join(format!("mediasort_bc_natural_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Created in lexicographic order: the old case-lowercased sort would
+        // keep "Tigers (10)" before "Tigers (2)", so this test fails there.
+        for name in ["Tigers (1)", "Tigers (10)", "Tigers (2)"] {
+            std::fs::create_dir(dir.join(name)).unwrap();
+        }
+
+        let children = build_children(&dir, None, &test_collator());
+        let names: Vec<&str> = children.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["Tigers (1)", "Tigers (2)", "Tigers (10)"]);
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn test_build_children_nonexistent_dir() {
         let nonexistent = std::path::PathBuf::from("/nonexistent/dir_12345_xyz");
-        let children = build_children(&nonexistent, None);
+        let children = build_children(&nonexistent, None, &test_collator());
         assert!(children.is_empty());
     }
 
@@ -632,11 +699,11 @@ mod tests {
         std::fs::create_dir(&sub).unwrap();
 
         let canonical_sub = sub.canonicalize().unwrap();
-        let children = build_children(&dir, Some(&canonical_sub));
+        let children = build_children(&dir, Some(&canonical_sub), &test_collator());
         assert_eq!(children.len(), 1);
         assert!(children[0].is_current);
 
-        let children2 = build_children(&dir, None);
+        let children2 = build_children(&dir, None, &test_collator());
         assert!(!children2[0].is_current);
 
         std::fs::remove_dir_all(&dir).ok();
@@ -655,7 +722,7 @@ mod tests {
             std::fs::write(sub.join(format!("file_{}.jpg", i)), b"data").unwrap();
         }
 
-        let children = build_children(&dir, None);
+        let children = build_children(&dir, None, &test_collator());
 
         assert_eq!(children.len(), 1);
         assert!(
@@ -677,7 +744,7 @@ mod tests {
         let link = dir.join("link");
         std::os::unix::fs::symlink(&real, &link).unwrap();
 
-        let children = build_children(&dir, None);
+        let children = build_children(&dir, None, &test_collator());
         assert_eq!(children.len(), 2);
 
         let link_node = children.iter().find(|c| c.path == link).unwrap();
@@ -725,19 +792,19 @@ mod tests {
 
         {
             let idx = flat_index_of(&tree, &dir).unwrap_or(0);
-            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub))
+            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub), &test_collator())
         };
         assert_eq!(tree[0].children.len(), 2);
 
         {
             let idx = flat_index_of(&tree, &dir).unwrap_or(0);
-            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub))
+            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub), &test_collator())
         };
         assert!(!tree[0].is_expanded);
 
         {
             let idx = flat_index_of(&tree, &dir).unwrap_or(0);
-            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub))
+            toggle_expand_recursive(&mut tree, &dir, idx, &mut 0, Some(&sub), &test_collator())
         };
         assert!(tree[0].is_expanded);
         assert_eq!(
@@ -858,7 +925,14 @@ mod tests {
         assert_eq!(chain_idx, 2);
         {
             let mut running = 0;
-            toggle_expand_recursive(&mut tree, &path, chain_idx, &mut running, None)
+            toggle_expand_recursive(
+                &mut tree,
+                &path,
+                chain_idx,
+                &mut running,
+                None,
+                &test_collator(),
+            )
         };
 
         // The chain node toggled (false -> true), the root did NOT. With
@@ -888,7 +962,7 @@ mod tests {
         let mut expanded_paths = std::collections::HashSet::new();
         expanded_paths.insert(parent.clone());
 
-        let tree = build_tree_nodes_data(&root, &[], &expanded_paths);
+        let tree = build_tree_nodes_data(&root, &[], &expanded_paths, &test_collator());
 
         let parent_nav = find_parent_nav_node(&tree, &parent).expect("chain node exists");
         assert!(

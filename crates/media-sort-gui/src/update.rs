@@ -217,7 +217,7 @@ pub fn poll_background_channels(state: &mut AppState) -> Task<Message> {
         if state.media_grid.scan_replace {
             state.media_grid.scan_replace = false;
             let mut entries = std::mem::take(&mut state.media_grid.scan_buffer);
-            entries.sort_by(|a, b| a.file_name.cmp(&b.file_name));
+            entries.sort_by(|a, b| state.natural_collator.compare(&a.file_name, &b.file_name));
             state.media_grid.entries = entries;
             state.media_grid.rebuild_lower_names();
             state.cache.thumbnail_tracker.cancel_debounce();
@@ -227,7 +227,7 @@ pub fn poll_background_channels(state: &mut AppState) -> Task<Message> {
             state
                 .media_grid
                 .entries
-                .sort_by(|a, b| a.file_name.cmp(&b.file_name));
+                .sort_by(|a, b| state.natural_collator.compare(&a.file_name, &b.file_name));
             let mut select_idx = state.media_grid.pending_select_index.take().unwrap_or(0);
             if state.settings.general.reopen_last_opened_folder
                 && state.settings.general.reopen_last_selected_media
