@@ -399,12 +399,13 @@ mod tests {
     #[cfg(unix)]
     use crate::state::AppState;
 
-    /// Collator for the folder-tree ordering tests. The numeric ordering
-    /// these tests assert (`Tigers (1)` < `Tigers (2)` < `Tigers (10)`) is
-    /// locale-independent, so the host locale is fine; numeric ordering is
-    /// forced on regardless of locale.
-    fn test_collator() -> NaturalCollator {
-        NaturalCollator::from_system_locale()
+    /// Process-wide shared OS-locale collator (same `Arc` the folder tree and
+    /// media grid use at runtime). The numeric ordering these tests assert
+    /// (`Tigers (1)` < `Tigers (2)` < `Tigers (10)`) is locale-independent,
+    /// so the host locale is fine; numeric ordering is forced on regardless
+    /// of locale.
+    fn test_collator() -> std::sync::Arc<NaturalCollator> {
+        crate::state::shared_natural_collator()
     }
 
     #[test]

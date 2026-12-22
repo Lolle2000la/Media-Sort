@@ -2,6 +2,7 @@ pub(crate) mod tree;
 
 use std::fmt;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::mpsc;
 
 use media_sort_core::models::{FolderNode, PinnedFolder};
@@ -17,7 +18,6 @@ pub struct FolderScrollState {
     pub content_height: f32,
 }
 
-#[derive(Default)]
 pub struct FolderState {
     pub current_folder: Option<PathBuf>,
     pub folder_tree: Vec<FolderNode>,
@@ -33,6 +33,30 @@ pub struct FolderState {
     pub(crate) tree_refresh_pending: bool,
     pub(crate) visible_folders_cache: Vec<PathBuf>,
     pub scroll: FolderScrollState,
+    /// OS-locale ICU4X collator for natural folder-name ordering, shared with
+    /// the media grid. Fixed for the app lifetime (resolved at startup from
+    /// the OS locale; unaffected by the UI language setting).
+    pub(crate) natural_collator: Arc<NaturalCollator>,
+}
+
+impl Default for FolderState {
+    fn default() -> Self {
+        Self {
+            current_folder: None,
+            folder_tree: Vec::new(),
+            pinned_folders: Vec::new(),
+            selected_folder: None,
+            selected_folder_idx: None,
+            dragging_folder_divider: false,
+            dragging_pinned_folder: None,
+            hovered_pinned_folder: None,
+            folder_tree_receiver: None,
+            tree_refresh_pending: false,
+            visible_folders_cache: Vec::new(),
+            scroll: FolderScrollState::default(),
+            natural_collator: super::shared_natural_collator(),
+        }
+    }
 }
 
 impl fmt::Debug for FolderState {
@@ -138,7 +162,7 @@ impl FolderState {
         }
     }
 
-    pub fn expand_selected(&mut self, collator: &NaturalCollator) {
+    pub fn expand_selected(&mut self) {
         let Some(selected) = self.selected_folder.clone() else {
             return;
         };
@@ -167,7 +191,7 @@ impl FolderState {
                     &selected,
                     true,
                     self.current_folder.as_deref(),
-                    collator,
+                    &self.natural_collator,
                 );
                 self.invalidate_visible_folders_cache();
             }
@@ -175,7 +199,7 @@ impl FolderState {
         self.sync_selected_idx();
     }
 
-    pub fn collapse_selected(&mut self, collator: &NaturalCollator) {
+    pub fn collapse_selected(&mut self) {
         let Some(selected) = self.selected_folder.clone() else {
             return;
         };
@@ -186,7 +210,7 @@ impl FolderState {
                     &selected,
                     false,
                     self.current_folder.as_deref(),
-                    collator,
+                    &self.natural_collator,
                 );
                 self.invalidate_visible_folders_cache();
             } else if let Some(parent) = selected.parent()

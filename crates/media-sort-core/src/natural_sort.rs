@@ -31,6 +31,8 @@ use icu_locale_core::Locale;
 /// (empty, or containing another `@`, e.g. `invalid@@@`), or tags ICU4X
 /// cannot parse. Underscores are normalized to `-` because ICU4X 2.x's BCP 47
 /// parser rejects POSIX-style `_`.
+///
+/// Arbitrary UTF-8 input is handled without slicing/indexing and cannot panic.
 pub fn parse_posix_locale(raw: &str) -> Option<Locale> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -38,22 +40,19 @@ pub fn parse_posix_locale(raw: &str) -> Option<Locale> {
     }
 
     // Strip the `@modifier` first.
-    let base = if let Some(at) = trimmed.find('@') {
-        let modifier = &trimmed[at + 1..];
-        // A POSIX modifier must be present and must not contain another `@`.
-        if modifier.is_empty() || modifier.contains('@') {
-            return None;
+    let base = match trimmed.split_once('@') {
+        Some((base, modifier)) => {
+            // A POSIX modifier must be present and must not contain another `@`.
+            if modifier.is_empty() || modifier.contains('@') {
+                return None;
+            }
+            base
         }
-        &trimmed[..at]
-    } else {
-        trimmed
+        None => trimmed,
     };
 
     // Strip the `.codeset`.
-    let base = match base.find('.') {
-        Some(dot) => &base[..dot],
-        None => base,
-    };
+    let base = base.split_once('.').map_or(base, |(base, _)| base);
 
     if base.is_empty() {
         return None;
@@ -309,6 +308,79 @@ mod tests {
         // Empty base after codeset/modifier stripping.
         assert_eq!(parse_posix_locale(".UTF-8"), None);
         assert_eq!(parse_posix_locale("@"), None);
+    }
+
+    #[test]
+    fn parse_posix_locale_handles_multibyte_and_malformed_input() {
+        let de = || Some(Locale::try_from_str("de-DE").unwrap());
+
+        // Multibyte modifier/codeset text after the separators is stripped.
+        assert_eq!(parse_posix_locale("de_DE.UTF-8@日本語"), de());
+        assert_eq!(parse_posix_locale("de_DE@é"), de());
+        // The modifier is stripped before the codeset (a dot inside the
+        // modifier must not cut the base).
+        assert_eq!(parse_posix_locale("de_DE.UTF-8@ü.1"), de());
+        // C/POSIX with multibyte trailing parts.
+        assert_eq!(parse_posix_locale("C@日本語"), Some(Locale::UNKNOWN));
+        assert_eq!(parse_posix_locale("POSIX.utf8@é"), Some(Locale::UNKNOWN));
+        assert_eq!(parse_posix_locale("C.UTF-8"), Some(Locale::UNKNOWN));
+
+        // Invalid or unparseable multibyte tags return None.
+        for raw in [
+            "ä",
+            "dé_DE.UTF-8",
+            "日本語.UTF-8",
+            "😀@x",
+            "de_DE@",
+            "de_DE@@é",
+            "de_DE@é@x",
+            "é.UTF-8@",
+            "@日本語",
+            ".",
+            "..",
+            "@@",
+        ] {
+            assert_eq!(parse_posix_locale(raw), None, "raw = {raw:?}");
+        }
+    }
+
+    #[test]
+    fn parse_posix_locale_never_panics_on_unicode_separators() {
+        // Place `@`/`.` at arbitrary UTF-8 boundaries (including adjacent to
+        // multibyte chars and repeated separators); must return, never panic.
+        let nasty = [
+            "@",
+            "@@",
+            "@@@",
+            "a@",
+            "@a",
+            "a@b@c",
+            "a@b@@",
+            "a.@é",
+            ".@é",
+            "é@",
+            "é@é",
+            "é.é@é",
+            "é.é@é.é",
+            "😀",
+            "😀.😀",
+            "😀@😀",
+            "😀@😀@😀",
+            "日本語@日本語.日本語",
+            "日本語.日本語@日本語",
+            "\u{0}@\u{0}",
+            "de_DE.UTF-8@é@x",
+            "de_DE@.@",
+            "._@_",
+            " @.@ ",
+            "  de_DE @ é  ",
+            "🎉.🎉@🎉.🎉",
+            "e\u{0301}_DE.UTF-8",
+            "e\u{0301}@e\u{0301}",
+        ];
+        for raw in nasty {
+            let _ = parse_posix_locale(raw);
+        }
     }
 
     #[test]

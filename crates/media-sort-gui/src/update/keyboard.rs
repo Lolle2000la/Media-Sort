@@ -263,11 +263,11 @@ pub fn handle_key_captured(
                 return super::scroll::scroll_to_selected_folder(state);
             }
             KeyAction::FolderLeft => {
-                state.folder.collapse_selected(&state.natural_collator);
+                state.folder.collapse_selected();
                 return super::scroll::scroll_to_selected_folder(state);
             }
             KeyAction::FolderRight => {
-                state.folder.expand_selected(&state.natural_collator);
+                state.folder.expand_selected();
                 return super::scroll::scroll_to_selected_folder(state);
             }
             KeyAction::SearchImages => {
