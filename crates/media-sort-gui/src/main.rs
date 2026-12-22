@@ -23,11 +23,11 @@ pub mod updater;
 /// down to an invisibly tiny box. `min_size` is enforced by winit on every
 /// user-driven resize, and the restore in `main()` clamps the persisted size
 /// up to it, so a corrupt/tiny saved size cannot reproduce the bug either.
-/// 800×600 keeps the layout usable: the folder tree (default 240 px) and the
-/// collapsible metadata panel (default 300 px) leave room for the media grid
-/// at that width.
-const MIN_WINDOW_WIDTH: f32 = 800.0;
-const MIN_WINDOW_HEIGHT: f32 = 600.0;
+/// 640×480 is the floor at which the layout still works: the folder tree
+/// (default 240 px) and the metadata panel (default 300 px) are both
+/// collapsible/resizable, so the media grid keeps usable room at that width.
+const MIN_WINDOW_WIDTH: f32 = 640.0;
+const MIN_WINDOW_HEIGHT: f32 = 480.0;
 
 fn initialize_panic_hook() {
     let default_hook = std::panic::take_hook();
