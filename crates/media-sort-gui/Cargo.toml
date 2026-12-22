@@ -39,7 +39,7 @@ clap = { version = "4.5", features = ["derive"] }
 
 velopack = { version = "1.2", optional = true }
 reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"], optional = true }
-pgp = { version = "0.21", optional = true }
+pgp = { version = "0.22", optional = true }
 memmap2 = { version = "0.9", optional = true }
 serde_json = { workspace = true, optional = true }
 iced_runtime = { version = "0.14", optional = true }
