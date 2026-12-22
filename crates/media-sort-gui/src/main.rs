@@ -19,13 +19,6 @@ use media_sort_core::settings::store::SettingsStore;
 #[cfg(feature = "velopack")]
 pub mod updater;
 
-/// Minimum window dimensions (issue #844): the window used to be resizable
-/// down to an invisibly tiny box. `min_size` is enforced by winit on every
-/// user-driven resize, and the restore in `main()` clamps the persisted size
-/// up to it, so a corrupt/tiny saved size cannot reproduce the bug either.
-/// 640×480 is the floor at which the layout still works: the folder tree
-/// (default 240 px) and the metadata panel (default 300 px) are both
-/// collapsible/resizable, so the media grid keeps usable room at that width.
 const MIN_WINDOW_WIDTH: f32 = 640.0;
 const MIN_WINDOW_HEIGHT: f32 = 480.0;
 
