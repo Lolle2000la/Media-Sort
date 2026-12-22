@@ -3,15 +3,15 @@ use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 
-use media_sort_core::natural_sort::natural_cmp;
-
 use super::{
     DecodedImage, DocumentError, DocumentPreview, DocumentUnavailableReason, PREVIEW_TARGET_HEIGHT,
     PREVIEW_TARGET_WIDTH,
 };
 use crate::media::format_pipeline::decode_and_resize_bytes;
+use natural_sort::natural_cmp;
 
 mod comic_info;
+mod natural_sort;
 mod rar_cbr;
 mod sevenz_cb7;
 mod tar_cbt;

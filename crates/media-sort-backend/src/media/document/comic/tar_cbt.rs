@@ -3,9 +3,8 @@ use std::io::{BufReader, ErrorKind, Read, Seek, SeekFrom};
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use media_sort_core::natural_sort::natural_cmp;
-
 use super::super::{MAX_ARCHIVE_ENTRY_BYTES, MAX_XML_ENTRY_BYTES, is_image_entry};
+use super::natural_sort::natural_cmp;
 use super::window_cache::{IndexLru, lru_get, lru_insert, new_index_lru};
 use super::{
     ArchiveFailure, DocumentError, empty_pages_error, is_comic_info_name, normalize_archive_name,
